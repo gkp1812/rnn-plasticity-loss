@@ -490,17 +490,18 @@ def prep_text(out, report, n_langs=60, n_train=1200000, n_test=120000, min_len=4
                 if len(s) < min_len:
                     continue
                 b = (s + "\n").encode("utf-8")
-                if n_tr < n_train:
+                k_art = n_art_tr + n_art_te            # every 10th article goes to the test text
+                if (k_art % 10 == 9 or n_tr >= n_train) and n_te < n_test:
+                    te.append(b[:20000])                # at most 20 kB per test article
+                    n_te += len(te[-1])
+                    n_art_te += 1
+                elif n_tr < n_train:
                     tr.append(b)
                     n_tr += len(b)
                     n_art_tr += 1
-                else:
-                    te.append(b)
-                    n_te += len(b)
-                    n_art_te += 1
-                    if n_te >= n_test:
-                        break
-            if n_te < n_test:
+                if n_tr >= n_train and n_te >= n_test:
+                    break
+            if n_te < n_test or n_tr < n_train:
                 print("[prep] text %s: not enough text (%d/%d bytes), skipped" % (code, n_tr, n_te), flush=True)
                 continue
             trains.append(np.frombuffer(b"".join(tr)[:n_train], dtype=np.uint8))
