@@ -832,7 +832,7 @@ def grad_flow(model, bench, x, y):
     for p in model.parameters():
         p.grad = None
     model.train(was)
-    return [[round(float(v), 7) for v in norms[s].cpu().tolist()] for s in range(S)]
+    return [[float("%.4g" % v) for v in norms[s].cpu().tolist()] for s in range(S)]
 
 
 @torch.no_grad() if torch is not None else (lambda f: f)
