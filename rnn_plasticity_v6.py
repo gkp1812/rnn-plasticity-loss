@@ -465,17 +465,28 @@ def _clean_text(s):
 
 
 def prep_text(out, report, n_langs=60, n_train=1200000, n_test=120000, min_len=400):
-    from datasets import load_dataset
+    import pyarrow.parquet as pq
+    from huggingface_hub import HfFileSystem
+    fs = HfFileSystem()
     trains, tests, codes, info = [], [], [], {}
     t0 = time.time()
+
+    def articles(code):
+        """Articles of the first parquet file of the dump, in file order, row group by row group."""
+        files = sorted(fs.ls("datasets/wikimedia/wikipedia/20231101." + code, detail=False))
+        files = [f for f in files if f.endswith(".parquet")]
+        pf = pq.ParquetFile(fs.open(files[0]))
+        for rg in range(pf.metadata.num_row_groups):
+            for x in pf.read_row_group(rg, columns=["text"])["text"]:
+                yield x.as_py()
+
     for code in WIKI_LANGS:
         if len(codes) >= n_langs:
             break
         try:
-            ds = load_dataset("wikimedia/wikipedia", "20231101." + code, split="train", streaming=True)
             tr, te, n_tr, n_te, n_art_tr, n_art_te = [], [], 0, 0, 0, 0
-            for ex in ds:
-                s = _clean_text(ex["text"])
+            for text in articles(code):
+                s = _clean_text(text)
                 if len(s) < min_len:
                     continue
                 b = (s + "\n").encode("utf-8")
@@ -505,7 +516,7 @@ def prep_text(out, report, n_langs=60, n_train=1200000, n_test=120000, min_len=4
     np.savez(os.path.join(out, "wiki_bytes.npz"), train=np.stack(trains), test=np.stack(tests),
              langs=np.array(codes))
     report["text"] = {"n_langs": len(codes), "langs": codes, "train_bytes": n_train, "test_bytes": n_test,
-                      "articles": info, "source": "wikimedia/wikipedia 20231101 (first articles of each dump)",
+                      "articles": info, "source": "wikimedia/wikipedia 20231101, first parquet file of each language, articles in file order",
                       "minutes": round((time.time() - t0) / 60, 1)}
 
 
